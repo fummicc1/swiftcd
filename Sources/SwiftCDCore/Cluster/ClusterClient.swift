@@ -76,28 +76,37 @@ public struct KubectlClient: ClusterClient {
         case 0:
             return DiffResult(outOfSync: [], hasDiff: false)
         case 1:
-            let refs = Self.parseDiffTargets(result.stdout, candidates: manifests.resources)
+            let refs = Self.parseDiffTargets(result.stdout, candidates: manifests.resources, namespace: namespace)
             return DiffResult(outOfSync: refs.isEmpty ? Set(manifests.resources) : refs, hasDiff: true)
         default:
             throw CommandError(command: args, result: result)
         }
     }
 
-    /// `kubectl diff` は `diff -u -N /tmp/LIVE-x/apps.v1.Deployment.<ns>.<name> /tmp/MERGED-x/...`
-    /// という行を出力するので、そのファイル名から差分のあるリソースを特定する。
-    static func parseDiffTargets(_ output: String, candidates: [ResourceRef]) -> Set<ResourceRef> {
+    /// `kubectl diff` prints lines like `diff -u -N /tmp/LIVE-x/<group>.<version>.<Kind>.<namespace>.<name> /tmp/MERGED-x/...`,
+    /// so the changed resources are identified from those file names.
+    /// The leading `<group>.` is absent for the core group, and `<namespace>` is empty for cluster-scoped resources.
+    static func parseDiffTargets(_ output: String, candidates: [ResourceRef], namespace: String) -> Set<ResourceRef> {
         let targets = output.split(separator: "\n")
             .filter { $0.hasPrefix("diff ") }
-            .compactMap { $0.split(separator: " ").last.map { String($0.split(separator: "/").last ?? "") } }
+            .compactMap { $0.split(separator: " ").last?.split(separator: "/").last.map(String.init) }
 
-        var result = Set<ResourceRef>()
-        for ref in candidates {
-            let groupPrefix = ref.group.isEmpty ? "" : "\(ref.group)."
-            if targets.contains(where: { $0.hasPrefix(groupPrefix) && $0.contains(".\(ref.kind).") && $0.hasSuffix(".\(ref.name)") }) {
-                result.insert(ref)
+        return Set(candidates.filter { ref in
+            targets.contains { target in
+                [namespace, ""].contains { diffFileName(target, matches: ref, namespace: $0) }
             }
+        })
+    }
+
+    private static func diffFileName(_ fileName: String, matches ref: ResourceRef, namespace: String) -> Bool {
+        let prefix = ref.group.isEmpty ? "" : "\(ref.group)."
+        let suffix = ".\(ref.kind).\(namespace).\(ref.name)"
+        guard fileName.hasPrefix(prefix), fileName.hasSuffix(suffix),
+              fileName.count > prefix.count + suffix.count else {
+            return false
         }
-        return result
+        // Group and name may contain dots but the version never does, so a single dot-free segment must remain between them.
+        return !fileName.dropFirst(prefix.count).dropLast(suffix.count).contains(".")
     }
 
     public func apply(_ manifests: RenderedManifests, namespace: String) async throws -> String {
