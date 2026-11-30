@@ -16,9 +16,46 @@ import Testing
         let service = ResourceRef(group: "", kind: "Service", name: "web")
         let configMap = ResourceRef(group: "", kind: "ConfigMap", name: "web")
 
-        let result = KubectlClient.parseDiffTargets(output, candidates: [deployment, service, configMap])
+        let result = KubectlClient.parseDiffTargets(output, candidates: [deployment, service, configMap], namespace: "demo")
 
         #expect(result == [deployment, configMap])
+    }
+
+    @Test func aResourceWhoseNameOnlySharesASuffixIsNotMarkedChanged() {
+        let output = "diff -u -N /tmp/LIVE-1/v1.Service.demo.guest.book /tmp/MERGED-1/v1.Service.demo.guest.book"
+        let book = ResourceRef(group: "", kind: "Service", name: "book")
+        let guestBook = ResourceRef(group: "", kind: "Service", name: "guest.book")
+
+        let result = KubectlClient.parseDiffTargets(output, candidates: [book, guestBook], namespace: "demo")
+
+        #expect(result == [guestBook])
+    }
+
+    @Test func resourcesWithTheSameKindAndNameInDifferentGroupsAreDistinguished() {
+        let output = "diff -u -N /tmp/LIVE-1/example.com.v1.Deployment.demo.web /tmp/MERGED-1/example.com.v1.Deployment.demo.web"
+        let apps = ResourceRef(group: "apps", kind: "Deployment", name: "web")
+        let core = ResourceRef(group: "", kind: "Deployment", name: "web")
+        let custom = ResourceRef(group: "example.com", kind: "Deployment", name: "web")
+
+        let result = KubectlClient.parseDiffTargets(output, candidates: [apps, core, custom], namespace: "demo")
+
+        #expect(result == [custom])
+    }
+
+    @Test func fileNamesFromAnotherNamespaceAreIgnored() {
+        let output = "diff -u -N /tmp/LIVE-1/v1.Service.other.web /tmp/MERGED-1/v1.Service.other.web"
+        let service = ResourceRef(group: "", kind: "Service", name: "web")
+
+        #expect(KubectlClient.parseDiffTargets(output, candidates: [service], namespace: "demo").isEmpty)
+    }
+
+    @Test func clusterScopedResourcesAreMatchedByAnEmptyNamespace() {
+        let output = """
+        diff -u -N /tmp/LIVE-1/rbac.authorization.k8s.io.v1.ClusterRole..reader /tmp/MERGED-1/rbac.authorization.k8s.io.v1.ClusterRole..reader
+        """
+        let clusterRole = ResourceRef(group: "rbac.authorization.k8s.io", kind: "ClusterRole", name: "reader")
+
+        #expect(KubectlClient.parseDiffTargets(output, candidates: [clusterRole], namespace: "demo") == [clusterRole])
     }
 
     @Test func parsesGetOutputAsSingleObjectOrList() throws {
