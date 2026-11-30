@@ -12,7 +12,7 @@ public struct DiffResult: Sendable, Equatable {
 
 public struct LiveObject: Sendable, Equatable {
     public var ref: ResourceRef
-    /// クラスタから取得したオブジェクトのJSON
+    /// The object's JSON as fetched from the cluster.
     public var json: Data
 
     public init(ref: ResourceRef, json: Data) {
@@ -27,7 +27,7 @@ public protocol ClusterClient: Sendable {
     func diff(_ manifests: RenderedManifests, namespace: String) async throws -> DiffResult
     func apply(_ manifests: RenderedManifests, namespace: String) async throws -> String
     func liveObjects(_ manifests: RenderedManifests, namespace: String) async throws -> [LiveObject]
-    /// namespace内で `swiftcd.io/app=<appName>` ラベルが付いた全リソース
+    /// Every resource in the namespace labeled `swiftcd.io/app=<appName>`.
     func managedObjects(appName: String, namespace: String) async throws -> [LiveObject]
     func delete(_ objects: [LiveObject], namespace: String) async throws -> String
 }
@@ -63,7 +63,7 @@ public struct KubectlClient: ClusterClient {
     }
 
     public func diff(_ manifests: RenderedManifests, namespace: String) async throws -> DiffResult {
-        // 空のListを渡すとkubectlは "no objects passed" で失敗する。全部Gitから消した場合もpruneできるようにする。
+        // kubectl fails with "no objects passed" on an empty List; skipping it keeps pruning possible when every manifest is removed from Git.
         guard !manifests.resources.isEmpty else {
             return DiffResult(outOfSync: [], hasDiff: false)
         }
@@ -125,7 +125,7 @@ public struct KubectlClient: ClusterClient {
         return try Self.parseLiveObjects(Data(text.utf8))
     }
 
-    /// ラベルがコピーされるだけの種類。取得しても除外するので、最初から問い合わせない。
+    /// Types that merely inherit labels. They would be excluded anyway, so they are never queried.
     static let skippedResourceTypes: Set<String> = [
         "endpoints", "endpointslices.discovery.k8s.io", "events", "events.events.k8s.io",
     ]
@@ -151,7 +151,7 @@ public struct KubectlClient: ClusterClient {
         guard !objects.isEmpty else {
             return ""
         }
-        // ライブのオブジェクトをそのまま渡すと余計なフィールドまで含むので、特定に必要な項目だけに絞る。
+        // Passing the live objects as-is would carry unrelated fields, so keep only what identifies each object.
         let items: [[String: Any]] = objects.compactMap { object in
             guard let json = try? JSONSerialization.jsonObject(with: object.json) as? [String: Any],
                   let metadata = json["metadata"] as? [String: Any] else {
@@ -177,7 +177,7 @@ public struct KubectlClient: ClusterClient {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return []
         }
-        // 1件のときは単体オブジェクト、複数のときは `kind: List` で返ってくる。
+        // kubectl returns a bare object for a single result and a `kind: List` for several.
         let items = (root["kind"] as? String == "List") ? (root["items"] as? [[String: Any]] ?? []) : [root]
         return try items.compactMap { item in
             guard let apiVersion = item["apiVersion"] as? String,

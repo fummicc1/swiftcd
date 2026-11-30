@@ -3,7 +3,7 @@ import Testing
 @testable import SwiftCDCore
 
 @Suite struct KubectlClientTests {
-    @Test func diff出力から差分のあるリソースを特定する() {
+    @Test func identifiesChangedResourcesFromDiffOutput() {
         let output = """
         diff -u -N /tmp/LIVE-123/apps.v1.Deployment.demo.web /tmp/MERGED-123/apps.v1.Deployment.demo.web
         --- /tmp/LIVE-123/apps.v1.Deployment.demo.web
@@ -21,7 +21,7 @@ import Testing
         #expect(result == [deployment, configMap])
     }
 
-    @Test func getの結果は単体でもListでも読める() throws {
+    @Test func parsesGetOutputAsSingleObjectOrList() throws {
         let single = #"{"apiVersion":"v1","kind":"Service","metadata":{"name":"web"}}"#
         #expect(try KubectlClient.parseLiveObjects(Data(single.utf8)).map(\.ref) == [
             ResourceRef(group: "", kind: "Service", name: "web"),
@@ -33,14 +33,14 @@ import Testing
 }
 
 @Suite struct ProcessRunnerTests {
-    @Test func 制限時間内に終わったコマンドは結果を返す() async throws {
+    @Test func commandFinishingInTimeReturnsItsResult() async throws {
         let result = try await ProcessRunner(timeout: .seconds(5)).run(["echo", "hello"], in: nil)
 
         #expect(result.exitCode == 0)
         #expect(result.stdout == "hello\n")
     }
 
-    @Test func 制限時間を超えたコマンドは打ち切ってエラーにする() async throws {
+    @Test func commandExceedingTheTimeoutIsTerminatedWithAnError() async throws {
         let runner = ProcessRunner(timeout: .milliseconds(200))
         let clock = ContinuousClock()
 
@@ -73,7 +73,7 @@ import Testing
         ])
     }
 
-    @Test func cloneして最新コミットをcheckoutし追加コミットはfetchで取り込む() async throws {
+    @Test func clonesChecksOutLatestCommitAndFetchesNewCommits() async throws {
         let repo = try await makeRepo()
         let checkout = try temporaryDirectory().appendingPathComponent("checkout")
         let git = CLIGitClient()
@@ -92,7 +92,7 @@ import Testing
         #expect(head.sha == second.sha)
     }
 
-    @Test func 存在しないリビジョンはエラー() async throws {
+    @Test func unknownRevisionThrows() async throws {
         let repo = try await makeRepo()
         let checkout = try temporaryDirectory().appendingPathComponent("checkout")
 
@@ -103,7 +103,7 @@ import Testing
 }
 
 @Suite struct ApplicationLoaderTests {
-    @Test func 定義を読み込み相対パスのrepoURLを展開する() throws {
+    @Test func loadsDefinitionsAndExpandsRelativeRepoURL() throws {
         let dir = try temporaryDirectory()
         try """
         name: guestbook
@@ -124,7 +124,7 @@ import Testing
         #expect(apps[0].syncPolicy.automated)
     }
 
-    @Test func URL形式のrepoURLはそのまま使う() {
+    @Test func keepsURLRepoURLAsIs() {
         let base = URL(fileURLWithPath: "/base")
         #expect(ApplicationLoader.resolveRepoURL("https://github.com/a/b.git", relativeTo: base) == "https://github.com/a/b.git")
         #expect(ApplicationLoader.resolveRepoURL("/abs/repo", relativeTo: base) == "/abs/repo")

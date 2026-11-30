@@ -1,7 +1,11 @@
 # SwiftCD
 
-Swiftで作る、ローカルで完結するミニArgoCDです。概要と使い方は [README.md](README.md) にあります。
+A local-only mini ArgoCD written in Swift. See [README.md](README.md) for the overview and usage.
 
-## ディレクトリ構成
+## Language
 
-ファイルを追加・移動するときは、先に [docs/directory-structure.md](docs/directory-structure.md) を読み、そこに書かれた置き場所のルールに従ってください。ルールに当てはまらない場合は、置き場所を決める前に確認してください。
+Write everything in this repository in English: code comments, test names, documentation, CLI and server help text, script output, commit messages, and pull requests.
+
+## Directory structure
+
+Before adding or moving a file, read [docs/directory-structure.md](docs/directory-structure.md) and follow its placement rules. If a file fits none of them, ask before choosing a location.

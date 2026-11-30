@@ -11,7 +11,7 @@ public struct GitRevision: Sendable, Equatable {
 }
 
 public protocol GitClient: Sendable {
-    /// `repoURL` を `directory` にclone（2回目以降はfetch）し、`revision` をcheckoutする。
+    /// Clones `repoURL` into `directory` (fetching on later calls) and checks out `revision`.
     func checkout(repoURL: String, revision: String, into directory: URL) async throws -> GitRevision
 }
 
@@ -40,7 +40,7 @@ public struct CLIGitClient: GitClient {
         return GitRevision(sha: sha, message: message)
     }
 
-    /// ブランチ名はリモート側（origin/<branch>）を優先して解決し、だめならタグやSHAとして解決する。
+    /// Resolves a branch name against the remote (origin/<branch>) first, then as a tag or SHA.
     private func resolve(revision: String, in directory: URL) async throws -> String {
         for candidate in ["origin/\(revision)", revision] {
             let result = try await runner.run(

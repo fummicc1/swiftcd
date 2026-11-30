@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kind上で「初回同期 → Gitの変更が自動同期される → ドリフト検出 → 手動Sync」を通しで確認する。
+# End-to-end check on kind: initial sync -> Git changes sync automatically -> drift detection -> manual sync -> prune.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -36,7 +36,7 @@ trap 'kill $SERVER_PID 2>/dev/null || true; kc delete namespace e2e-auto e2e-man
 
 cli() { .build/debug/swiftcd app "$@" --server "$SERVER"; }
 
-# NAME SYNC HEALTH の列で状態を待つ
+# Wait until the NAME SYNC HEALTH columns match
 wait_for() {
   local app="$1" sync="$2" health="$3"
   for _ in $(seq 1 60); do
@@ -51,11 +51,11 @@ wait_for() {
   exit 1
 }
 
-echo "== 1. automatedのアプリは初回で同期され、manualのアプリはOutOfSyncのまま"
+echo "== 1. The automated app syncs on first refresh; the manual app stays OutOfSync"
 wait_for e2e-auto Synced Healthy
 wait_for e2e-manual OutOfSync Missing
 
-echo "== 2. Gitでreplicasを変更すると自動同期される"
+echo "== 2. Changing replicas in Git syncs automatically"
 perl -pi -e 's/replicas: 1/replicas: 2/' "$DEMO_REPO/guestbook/deployment.yaml"
 git -C "$DEMO_REPO" -c user.name=e2e -c user.email=e2e@localhost commit --quiet -am "scale to 2"
 for _ in $(seq 1 60); do
@@ -65,28 +65,28 @@ done
 [ "$(kc -n e2e-auto get deploy guestbook -o jsonpath='{.spec.replicas}')" = "2" ] || { echo "replicas were not synced" >&2; exit 1; }
 wait_for e2e-auto Synced Healthy
 
-echo "== 3. 手動のscaleはドリフトとしてOutOfSyncになる（self-healはしない）"
+echo "== 3. A manual scale is reported as OutOfSync drift (no self-heal)"
 kc -n e2e-auto scale deploy guestbook --replicas=3
 wait_for e2e-auto OutOfSync Healthy
 
-echo "== 4. CLIからSyncするとGitの状態に戻る"
+echo "== 4. Syncing from the CLI restores the state in Git"
 cli sync e2e-auto >/dev/null
 cli sync e2e-manual >/dev/null
 [ "$(kc -n e2e-auto get deploy guestbook -o jsonpath='{.spec.replicas}')" = "2" ] || { echo "sync did not restore replicas" >&2; exit 1; }
 wait_for e2e-auto Synced Healthy
 wait_for e2e-manual Synced Healthy
 
-echo "== 5. 管理ラベルが付いている"
+echo "== 5. Resources carry the management label"
 kc -n e2e-manual get deploy,svc -l swiftcd.io/app=e2e-manual -o name
 
-echo "== 6. GitからServiceを消すと、prune無効なら残ってOutOfSyncになる"
+echo "== 6. Removing the Service from Git keeps it and goes OutOfSync without prune"
 git -C "$DEMO_REPO" rm --quiet guestbook/service.yaml
 git -C "$DEMO_REPO" -c user.name=e2e -c user.email=e2e@localhost commit --quiet -m "remove service"
 wait_for e2e-auto OutOfSync Healthy
 kc -n e2e-auto get svc guestbook -o name
 cli get e2e-auto | grep -q "OutOfSync (prune)" || { echo "service was not marked for pruning" >&2; exit 1; }
 
-echo "== 7. --prune付きのSyncでServiceだけが削除される"
+echo "== 7. Sync with --prune deletes only the Service"
 cli sync e2e-auto --prune >/dev/null
 wait_for e2e-auto Synced Healthy
 [ -z "$(kc -n e2e-auto get svc guestbook --ignore-not-found -o name)" ] || { echo "service was not pruned" >&2; exit 1; }

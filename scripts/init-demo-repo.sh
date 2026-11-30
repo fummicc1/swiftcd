@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# examples/gitops-repo-template からデモ用のGitリポジトリを作る。
-# このリポジトリの中にネストしたgitリポジトリを置かないよう、作業ディレクトリの外に作る。
+# Creates the demo Git repository from examples/gitops-repo-template.
+# It is created outside this checkout so that no git repository is nested inside it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +8,7 @@ DEMO_REPO="${DEMO_REPO:-$HOME/.swiftcd/demo-repo}"
 
 if [ -d "$DEMO_REPO/.git" ]; then
   echo "demo repo already exists: $DEMO_REPO"
-  echo "作り直す場合は rm -rf $DEMO_REPO を実行してください"
+  echo "To recreate it, run: rm -rf $DEMO_REPO"
   exit 0
 fi
 

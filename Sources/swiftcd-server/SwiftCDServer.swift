@@ -7,28 +7,28 @@ import SwiftCDCore
 struct SwiftCDServer: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "swiftcd-server",
-        abstract: "Gitのマニフェストをローカルk8sへ同期するミニArgoCDサーバー")
+        abstract: "A mini ArgoCD server that syncs manifests from Git to a local Kubernetes cluster")
 
-    @Option(help: "Application定義（*.yaml）を置いたディレクトリ")
+    @Option(help: "Directory containing the Application definitions (*.yaml)")
     var apps: String = "examples/apps"
 
-    @Option(help: "待ち受けホスト")
+    @Option(help: "Host to listen on")
     var host: String = "127.0.0.1"
 
-    @Option(help: "待ち受けポート")
+    @Option(help: "Port to listen on")
     var port: Int = 8080
 
-    @Option(help: "reconcile間隔（秒）")
+    @Option(help: "Reconcile interval in seconds")
     var interval: Int = 30
 
-    @Option(help: "git・kubectlの1コマンドあたりのタイムアウト（秒）")
+    @Option(help: "Timeout in seconds for each git or kubectl command")
     var commandTimeout: Int = 120
 
-    @Option(help: "clone先などの作業ディレクトリ")
+    @Option(help: "Working directory for clones and state")
     var workDir: String = "~/.swiftcd"
 
-    // 普段使いの本番クラスタなどへ誤ってapplyしないよう、既定はkindのcontextに固定する。
-    @Option(help: "kubectlのcontext")
+    // Defaults to the kind context so that nothing is applied to an everyday or production cluster by mistake.
+    @Option(help: "kubectl context")
     var context: String = "kind-swiftcd"
 
     func run() async throws {

@@ -6,12 +6,12 @@ import SwiftCDCore
 struct SwiftCDCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "swiftcd",
-        abstract: "SwiftCDサーバーを操作するCLI",
+        abstract: "A CLI for the SwiftCD server",
         subcommands: [AppCommand.self])
 }
 
 struct ServerOptions: ParsableArguments {
-    @Option(help: "SwiftCDサーバーのURL")
+    @Option(help: "URL of the SwiftCD server")
     var server: String = "http://127.0.0.1:8080"
 
     func request(_ method: String, _ path: String) async throws -> Data {
@@ -33,11 +33,11 @@ struct ServerOptions: ParsableArguments {
 struct AppCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "app",
-        abstract: "Applicationの操作",
+        abstract: "Manage applications",
         subcommands: [List.self, Get.self, Sync.self, Refresh.self])
 
     struct List: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Application一覧を表示する")
+        static let configuration = CommandConfiguration(abstract: "List applications")
         @OptionGroup var options: ServerOptions
 
         func run() async throws {
@@ -51,7 +51,7 @@ struct AppCommand: AsyncParsableCommand {
     }
 
     struct Get: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Applicationの詳細を表示する")
+        static let configuration = CommandConfiguration(abstract: "Show an application's details")
         @OptionGroup var options: ServerOptions
         @Argument var name: String
 
@@ -61,10 +61,10 @@ struct AppCommand: AsyncParsableCommand {
     }
 
     struct Sync: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Applicationを同期する")
+        static let configuration = CommandConfiguration(abstract: "Sync an application")
         @OptionGroup var options: ServerOptions
         @Argument var name: String
-        @Flag(help: "Gitから消えたリソースをクラスタからも削除する")
+        @Flag(help: "Also delete resources that were removed from Git")
         var prune = false
 
         func run() async throws {
@@ -73,7 +73,7 @@ struct AppCommand: AsyncParsableCommand {
     }
 
     struct Refresh: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Gitとクラスタを再比較する")
+        static let configuration = CommandConfiguration(abstract: "Compare Git with the cluster again")
         @OptionGroup var options: ServerOptions
         @Argument var name: String
 

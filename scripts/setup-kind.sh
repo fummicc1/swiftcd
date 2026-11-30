@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kindクラスタ "swiftcd" を作成する（作成済みなら何もしない）。
+# Creates the kind cluster "swiftcd" (does nothing if it already exists).
 set -euo pipefail
 
 CLUSTER_NAME="${CLUSTER_NAME:-swiftcd}"

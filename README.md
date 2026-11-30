@@ -1,100 +1,102 @@
 # SwiftCD
 
-Swiftで作る、ローカルで完結するミニArgoCDです。Gitリポジトリのマニフェストを、kindで立てたローカルのKubernetesへ同期します。
+A local-only mini ArgoCD written in Swift. It syncs the manifests in a Git repository to a local Kubernetes cluster created with kind.
 
-## 仕組み
+## How it works
 
 ```
-Application定義 (examples/apps/*.yaml)
+Application definitions (examples/apps/*.yaml)
         │
         ▼
-AppController (アプリごとのactor, 既定30秒ごと)
-  1. git clone / fetch → targetRevisionをcheckout      … GitClient
-  2. YAMLを読み、管理ラベルを付けてList(JSON)にまとめる … ManifestRenderer
-  3. kubectl diff --server-side で差分を検出           … ClusterClient
-  4. automated かつ未Syncのリビジョンなら kubectl apply --server-side
-  5. ライブの状態からHealthを判定                       … HealthAssessor
+AppController (one actor per app, every 30 seconds by default)
+  1. git clone / fetch, then check out targetRevision      … GitClient
+  2. Read the YAML, add the label, bundle into a JSON List … ManifestRenderer
+  3. Detect differences with kubectl diff --server-side    … ClusterClient
+  4. If automated and the revision is not synced yet, kubectl apply --server-side
+  5. Assess health from the live state                     … HealthAssessor
         │
         ▼
 AppStore ── HTTP API (Hummingbird) ── Web UI / swiftcd CLI
 ```
 
-| ArgoCDの概念 | SwiftCDでの実装 |
+| ArgoCD concept | SwiftCD implementation |
 |---|---|
 | Application CRD | `examples/apps/*.yaml` |
-| repo-server | `ManifestRenderer`（プレーンなYAMLだけ対応） |
+| repo-server | `ManifestRenderer` (plain YAML only) |
 | application-controller | `AppController` |
-| Sync Status | `kubectl diff` の終了コード（0=Synced、1=OutOfSync） |
-| Health Status | `HealthAssessor`（Deployment / StatefulSet / ReplicaSet / Pod） |
-| 管理対象の識別 | ラベル `swiftcd.io/app=<name>` |
+| Sync Status | Exit code of `kubectl diff` (0 = Synced, 1 = OutOfSync) |
+| Health Status | `HealthAssessor` (Deployment / StatefulSet / ReplicaSet / Pod) |
+| Identifying managed resources | Label `swiftcd.io/app=<name>` |
 
-ソースのディレクトリ構成は [docs/directory-structure.md](docs/directory-structure.md) にまとめています。
+The source directory layout is described in [docs/directory-structure.md](docs/directory-structure.md).
 
 ### Prune
 
-Gitからマニフェストを消したリソースは、Refreshで「Prune が必要」と表示され、アプリはOutOfSyncになります。SwiftCDは、namespace内で `swiftcd.io/app=<name>` ラベルが付いているのにGitに無いリソースを、prune対象として探します。ただし `ownerReferences` を持つもの（Deploymentが作ったReplicaSetなど）と、Serviceのラベルがコピーされる Endpoints / EndpointSlice は対象にしません。
+When a manifest is removed from Git, a refresh marks the resource as requiring pruning and the app becomes OutOfSync. SwiftCD looks for resources in the namespace that carry the `swiftcd.io/app=<name>` label but are no longer in Git. Objects with `ownerReferences` (such as ReplicaSets created by a Deployment) are excluded, as are Endpoints / EndpointSlices, which inherit a Service's labels.
 
-既定では削除しません。削除するのは次のどちらかのときだけです。
+Nothing is deleted by default. SwiftCD deletes resources only in these two cases:
 
-- 手動Syncでpruneを指定したとき（`swiftcd app sync <name> --prune`、UIの「Sync + Prune」ボタン、`POST /api/apps/:name/sync?prune=true`）
-- Application定義に `syncPolicy.prune: true` を書いたとき（自動Syncでも削除します）
+- A manual sync with prune (`swiftcd app sync <name> --prune`, the "Sync + Prune" button in the UI, or `POST /api/apps/:name/sync?prune=true`)
+- `syncPolicy.prune: true` in the Application definition (this also applies to automated syncs)
 
-### 自動Sync
+### Automated sync
 
-自動Syncは、ArgoCDと同じく「まだSyncしていないリビジョン」だけが対象です。`kubectl scale` などの手動変更はOutOfSyncと表示しますが、元には戻しません（self-healは未対応）。
+As in ArgoCD, automated sync only applies revisions that have not been synced yet. Manual changes such as `kubectl scale` are shown as OutOfSync but are not reverted (self-heal is not supported).
 
-## 必要なもの
+## Requirements
 
-- Xcodeに入っているSwift 6.x（`.swift-version` でswiftlyに `xcode` を指定しています）
-- Docker（Docker Desktopなど）が起動していること
-- `kind`、`kubectl`、`git`
+- Swift 6.x bundled with Xcode (`.swift-version` selects `xcode` for swiftly)
+- Docker running (Docker Desktop or similar)
+- `kind`, `kubectl`, and `git`
 
-## 使い方
+## Usage
 
 ```bash
-# 1. kindクラスタ "swiftcd" を作る
+# 1. Create the kind cluster "swiftcd"
 ./scripts/setup-kind.sh
 
-# 2. サーバーを起動する（既定で kubectl context は kind-swiftcd）
+# 2. Start the server (the kubectl context defaults to kind-swiftcd)
 swift run swiftcd-server --apps examples/apps
-# → http://127.0.0.1:8080 をブラウザで開く
+# → open http://127.0.0.1:8080 in a browser
 
-# 3. 別のターミナルでCLIから操作する
+# 3. Use the CLI from another terminal
 swift run swiftcd app list
 swift run swiftcd app get guestbook
 swift run swiftcd app sync guestbook-staging
 
-# 4. マニフェストのリポジトリを変更してpushし、自動で同期されるのを見る
+# 4. Change the manifests repository, push, and watch it sync automatically
 cd ../swiftcd-demo-manifests
 perl -pi -e 's/replicas: 1/replicas: 3/' guestbook/deployment.yaml
 git commit -am "scale to 3" && git push
 ```
 
-`examples/apps/*.yaml` は GitHub の公開リポジトリ [fummicc1/swiftcd-demo-manifests](https://github.com/fummicc1/swiftcd-demo-manifests) をHTTPSでポーリングします（認証は不要）。`guestbook` は自動Sync、`guestbook-staging` は手動Sync（UIのSyncボタンかCLIで同期）の例です。
+The apps in `examples/apps/*.yaml` poll the public GitHub repository [fummicc1/swiftcd-demo-manifests](https://github.com/fummicc1/swiftcd-demo-manifests) over HTTPS (no authentication needed). `guestbook` is an example of automated sync, and `guestbook-staging` of manual sync (sync it with the Sync button in the UI or with the CLI).
 
-`repoURL` にはローカルのパスも書けます。GitHubを使わずに試す場合は `./scripts/init-demo-repo.sh` で `~/.swiftcd/demo-repo` を作り、`repoURL: ~/.swiftcd/demo-repo` にしてください（E2Eもこの方法でローカルリポジトリを使います）。
+`repoURL` also accepts a local path. To try SwiftCD without GitHub, create `~/.swiftcd/demo-repo` with `./scripts/init-demo-repo.sh` and set `repoURL: ~/.swiftcd/demo-repo` (the E2E test uses a local repository the same way).
 
-サーバーのオプションは `swift run swiftcd-server --help` で確認できます（`--interval`、`--port`、`--context`、`--work-dir`、`--command-timeout`）。
+Run `swift run swiftcd-server --help` to see the server options (`--interval`, `--port`, `--context`, `--work-dir`, `--command-timeout`).
 
-## テスト
+## Tests
 
 ```bash
-swift test          # 単体テスト（Fakeを使うのでクラスタは不要）
-./scripts/e2e.sh    # kindでのE2E（初回同期 → 自動同期 → ドリフト検出 → 手動Sync）
+swift test          # Unit tests (fakes are used, so no cluster is needed)
+./scripts/e2e.sh    # E2E on kind (initial sync → automated sync → drift detection → manual sync → prune)
 ```
 
 ## API
 
-| メソッド | パス | 内容 |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/api/apps` | 全アプリの状態 |
-| GET | `/api/apps/:name` | 1つのアプリの状態 |
-| POST | `/api/apps/:name/refresh` | Gitとクラスタを再比較する |
-| POST | `/api/apps/:name/sync` | 同期する |
+| GET | `/api/apps` | Status of every app |
+| GET | `/api/apps/:name` | Status of one app |
+| POST | `/api/apps/:name/refresh` | Compare Git with the cluster again |
+| POST | `/api/apps/:name/sync` | Sync the app |
 
-## 未対応（今後の候補）
+## Possible future work
 
-- self-heal
-- namespaceを持たないリソース（ClusterRoleなど）のprune
-- Git webhook、Kustomize / Helm のレンダリング
-- kubectlを使わないREST版の `ClusterClient`、Application CRD化
+- Self-heal
+- Pruning cluster-scoped resources (such as ClusterRoles)
+- Git webhooks
+- Kustomize / Helm rendering
+- A REST-based `ClusterClient` that does not use kubectl
+- Application as a CRD

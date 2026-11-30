@@ -1,6 +1,6 @@
 import Foundation
 
-/// Application定義が変わったら保存済みの記録を無視できるよう、Sync時点の定義も一緒に保存する。
+/// Stores the Application definition at sync time too, so the record can be ignored once the definition changes.
 struct SyncState: Codable, Equatable {
     var app: Application
     var lastSyncedRevision: String

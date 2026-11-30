@@ -1,7 +1,7 @@
 import Foundation
 @testable import SwiftCDCore
 
-/// checkoutのたびに、現在の `files` をclone先へ書き出すGit。
+/// A Git that writes the current `files` into the clone directory on every checkout.
 final class FakeGit: GitClient, @unchecked Sendable {
     private let lock = NSLock()
     private var files: [String: String]
@@ -31,12 +31,12 @@ final class FakeGit: GitClient, @unchecked Sendable {
     }
 }
 
-/// applyされたマニフェストの内容を覚えておき、diffでは現在のマニフェストと比べるクラスタ。
+/// A cluster that remembers the applied manifests and compares the current manifests against them on diff.
 final class FakeCluster: ClusterClient, @unchecked Sendable {
     private let lock = NSLock()
     private var namespaces: Set<String> = []
     private var appliedContent: Data?
-    /// クラスタに存在する管理対象リソース。applyで増え、deleteでしか減らない。
+    /// Managed resources in the cluster. apply adds to them and only delete removes them.
     private var existing: [ResourceRef] = []
     private var drifted: Set<ResourceRef> = []
     private(set) var applyCount = 0
