@@ -2,8 +2,8 @@ import Foundation
 import Yams
 
 public enum ApplicationLoader {
-    /// ディレクトリ直下の `*.yaml` / `*.yml` をApplication定義として読み込む。
-    /// `repoURL` の `~` と相対パスは、定義ファイルのある場所を基準に絶対パスへ展開する。
+    /// Loads the `*.yaml` / `*.yml` files directly under the directory as Application definitions.
+    /// `~` and relative paths in `repoURL` are expanded to absolute paths relative to the definition files.
     public static func load(from directory: URL) throws -> [Application] {
         let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             .filter { ["yaml", "yml"].contains($0.pathExtension) }

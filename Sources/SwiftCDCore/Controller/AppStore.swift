@@ -1,6 +1,6 @@
 import Foundation
 
-/// 全アプリのControllerをまとめて管理する。
+/// Owns the controllers of every application.
 public actor AppStore {
     private var controllers: [String: AppController] = [:]
     private var order: [String] = []

@@ -27,7 +27,7 @@ public protocol CommandRunner: Sendable {
 }
 
 extension CommandRunner {
-    /// 終了コードが0以外なら `CommandError` を投げる。
+    /// Throws `CommandError` when the exit code is not zero.
     @discardableResult
     public func runChecked(_ arguments: [String], in directory: URL? = nil) async throws -> CommandResult {
         let result = try await run(arguments, in: directory)
@@ -47,11 +47,11 @@ public struct CommandTimeoutError: Error, CustomStringConvertible, Sendable {
     }
 }
 
-/// `/usr/bin/env` 経由で実行し、PATH上の git や kubectl を解決する。
+/// Runs commands through `/usr/bin/env` so that git and kubectl are resolved from PATH.
 public struct ProcessRunner: CommandRunner {
     private static let killGracePeriod: Duration = .seconds(2)
 
-    /// 固まったコマンドがアプリの操作キューを止め続けないよう、これを超えたら打ち切る。
+    /// Commands are terminated after this, so a hung command cannot block an app's operation queue forever.
     public let timeout: Duration
 
     public init(timeout: Duration = .seconds(120)) {
@@ -81,7 +81,7 @@ public struct ProcessRunner: CommandRunner {
                     return
                 }
 
-                // 子プロセスがパイプを開いたまま残ると読み取りが終わらないので、終了を待たずに呼び出し元へ返す。
+                // A child process that keeps the pipes open would stall the reads, so return to the caller without waiting for exit.
                 let deadline = DispatchWorkItem {
                     guard process.isRunning else { return }
                     process.terminate()
@@ -94,7 +94,7 @@ public struct ProcessRunner: CommandRunner {
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout.timeInterval, execute: deadline)
 
-                // 片方のパイプが詰まるとデッドロックするため、stderrは別スレッドで読む。
+                // A full pipe on either side would deadlock, so stderr is read on another thread.
                 let stderrBox = DataBox()
                 let group = DispatchGroup()
                 group.enter()
@@ -121,7 +121,7 @@ private final class DataBox: @unchecked Sendable {
     var data = Data()
 }
 
-/// タイムアウトと通常終了のどちらが先でも、continuationを1回だけ再開する。
+/// Resumes the continuation exactly once, whether the timeout or the normal exit comes first.
 private final class ResumeOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<CommandResult, Error>?

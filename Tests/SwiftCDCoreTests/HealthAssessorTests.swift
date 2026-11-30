@@ -20,35 +20,35 @@ import Testing
         ]
     }
 
-    @Test func 全レプリカが利用可能ならHealthy() throws {
+    @Test func healthyWhenAllReplicasAreAvailable() throws {
         let result = HealthAssessor.assess(try live("Deployment", deployment(updated: 2, available: 2)))
         #expect(result.status == .healthy)
     }
 
-    @Test func ロールアウト中はProgressing() throws {
+    @Test func progressingDuringRollout() throws {
         #expect(HealthAssessor.assess(try live("Deployment", deployment(updated: 1, available: 2))).status == .progressing)
         #expect(HealthAssessor.assess(try live("Deployment", deployment(updated: 2, available: 1))).status == .progressing)
         #expect(HealthAssessor.assess(try live("Deployment", deployment(generation: 2, observed: 1, updated: 2, available: 2))).status == .progressing)
     }
 
-    @Test func 期限切れのロールアウトはDegraded() throws {
+    @Test func degradedWhenRolloutDeadlineExceeded() throws {
         let condition: [String: Any] = ["type": "Progressing", "status": "False", "reason": "ProgressDeadlineExceeded", "message": "timeout"]
         let result = HealthAssessor.assess(try live("Deployment", deployment(updated: 1, available: 0, conditions: [condition])))
         #expect(result == HealthResult(.degraded, "timeout"))
     }
 
-    @Test func Podのphaseで判定する() throws {
+    @Test func assessesPodByPhase() throws {
         let ready: [String: Any] = ["status": ["phase": "Running", "conditions": [["type": "Ready", "status": "True"]]]]
         #expect(HealthAssessor.assess(try live("Pod", ready)).status == .healthy)
         #expect(HealthAssessor.assess(try live("Pod", ["status": ["phase": "Pending"]])).status == .progressing)
         #expect(HealthAssessor.assess(try live("Pod", ["status": ["phase": "Failed"]])).status == .degraded)
     }
 
-    @Test func その他のリソースは存在すればHealthy() throws {
+    @Test func otherResourcesAreHealthyWhenTheyExist() throws {
         #expect(HealthAssessor.assess(try live("Service", [:])).status == .healthy)
     }
 
-    @Test func 集約は最も悪い状態になる() {
+    @Test func aggregateIsTheWorstStatus() {
         #expect(HealthAssessor.aggregate([.healthy, .progressing, .missing]) == .missing)
         #expect(HealthAssessor.aggregate([.healthy, .degraded, .missing]) == .degraded)
         #expect(HealthAssessor.aggregate([]) == .healthy)

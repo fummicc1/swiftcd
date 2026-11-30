@@ -3,7 +3,7 @@ import Testing
 @testable import SwiftCDCore
 
 @Suite struct ManifestRendererTests {
-    @Test func 複数ドキュメントを読み込み管理ラベルを付ける() throws {
+    @Test func loadsMultipleDocumentsAndAddsTheManagementLabel() throws {
         let source = try temporaryDirectory()
         try """
         apiVersion: v1
@@ -14,7 +14,7 @@ import Testing
         spec:
           ports: [{ port: 80 }]
         ---
-        # 空ドキュメントは無視される
+        # empty documents are ignored
         ---
         apiVersion: v1
         kind: ConfigMap
@@ -40,13 +40,13 @@ import Testing
         let serviceLabels = (items[0]["metadata"] as? [String: Any])?["labels"] as? [String: String]
         #expect(serviceLabels == ["tier": "frontend", "swiftcd.io/app": "demo"])
 
-        // 引用符付きの値は数値や真偽値に化けず、文字列のまま残る。
+        // Quoted values stay strings instead of turning into numbers or booleans.
         let data = items[1]["data"] as? [String: Any]
         #expect(data?["PORT"] as? String == "8080")
         #expect(data?["ENABLED"] as? String == "true")
     }
 
-    @Test func Listは中身のitemsに展開する() throws {
+    @Test func expandsListIntoItsItems() throws {
         let source = try temporaryDirectory()
         try """
         apiVersion: v1
@@ -62,7 +62,7 @@ import Testing
         #expect(rendered.resources.map(\.name) == ["a", "b"])
     }
 
-    @Test func nameがないマニフェストはエラー() throws {
+    @Test func manifestWithoutNameThrows() throws {
         let source = try temporaryDirectory()
         try "apiVersion: v1\nkind: ConfigMap\nmetadata: {}\n"
             .write(to: source.appendingPathComponent("bad.yaml"), atomically: true, encoding: .utf8)

@@ -2,12 +2,12 @@ import Foundation
 import Yams
 
 public struct RenderedManifests: Sendable, Equatable {
-    /// kubectlに渡す `kind: List` 形式のJSONファイル
+    /// The JSON file in `kind: List` form that is passed to kubectl.
     public var file: URL
     public var resources: [ResourceRef]
 }
 
-/// ArgoCDのrepo-serverに相当する。プレーンなYAMLを読み、管理ラベルを付けて1ファイルにまとめる。
+/// The counterpart of ArgoCD's repo-server. Reads plain YAML, adds the management label, and bundles everything into one file.
 public enum ManifestRenderer {
     public static let appLabel = "swiftcd.io/app"
 
@@ -48,7 +48,7 @@ public enum ManifestRenderer {
             resources.append(ResourceRef(apiVersion: apiVersion, kind: kind, name: name))
         }
 
-        // YAMLのまま書き出すと "8080" のような文字列が数値に化けうるので、JSONで書き出す。
+        // Writing YAML back out could turn strings like "8080" into numbers, so the output is JSON.
         let list: [String: Any] = ["apiVersion": "v1", "kind": "List", "items": objects]
         let data = try JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted, .sortedKeys])
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -63,7 +63,7 @@ public enum ManifestRenderer {
         return [object]
     }
 
-    /// Yamsの `[AnyHashable: Any]` などを、JSONSerializationが扱える型へ揃える。
+    /// Converts Yams values such as `[AnyHashable: Any]` into types JSONSerialization accepts.
     static func normalize(_ value: Any?) -> Any {
         switch value {
         case nil:

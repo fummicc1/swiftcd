@@ -1,8 +1,8 @@
 import Foundation
 
-/// 管理ラベル付きのライブリソースのうち、Gitのマニフェストに無いもの（prune対象）を選ぶ。
+/// Picks the labeled live resources that are no longer in the Git manifests (the prune targets).
 public enum PrunePlanner {
-    /// Serviceのラベルがコピーされるだけで、SwiftCDがapplyしたものではない種類。
+    /// Kinds that only inherit a Service's labels and are never applied by SwiftCD.
     static let excludedKinds: Set<String> = ["Endpoints", "EndpointSlice", "Event"]
 
     public static func orphans(desired: [ResourceRef], managed: [LiveObject]) -> [LiveObject] {
@@ -14,7 +14,7 @@ public enum PrunePlanner {
         }
     }
 
-    /// ownerReferencesを持つもの（Deploymentが作ったReplicaSetなど）は親と一緒に消えるので、直接は消さない。
+    /// Objects with ownerReferences (such as a ReplicaSet created by a Deployment) go away with their owner, so they are never deleted directly.
     private static func hasOwner(_ object: LiveObject) -> Bool {
         guard let json = try? JSONSerialization.jsonObject(with: object.json) as? [String: Any],
               let metadata = json["metadata"] as? [String: Any],

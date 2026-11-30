@@ -1,54 +1,54 @@
-# ディレクトリ構成
+# Directory structure
 
-新しいファイルをどこに置くかを決められるように、各ディレクトリに何を置くかをまとめています。
+This document describes what belongs in each directory, so you can decide where a new file goes.
 
-## 全体
+## Overview
 
 ```
 Sources/
-  SwiftCDCore/      ドメインロジック（ライブラリ）
-  swiftcd-server/   reconcileループとHTTP API、Web UIを動かす実行ファイル
-  swiftcd/          サーバーのAPIを呼ぶCLI
+  SwiftCDCore/      Domain logic (library)
+  swiftcd-server/   Executable that runs the reconcile loops, the HTTP API, and the Web UI
+  swiftcd/          CLI that calls the server's API
 Tests/
-  SwiftCDCoreTests/ SwiftCDCoreの単体テスト
-examples/           Application定義と、デモ用マニフェストのひな形
-scripts/            kindの準備、デモ用リポジトリの作成、E2E
-docs/               開発者向けの説明
+  SwiftCDCoreTests/ Unit tests for SwiftCDCore
+examples/           Application definitions and a template for the demo manifests
+scripts/            kind setup, demo repository creation, and E2E
+docs/               Documentation for developers
 ```
 
-## ターゲットの分け方
+## How the targets are split
 
-ロジックは `SwiftCDCore` に置き、実行ファイルのターゲットは入出力だけを受け持ちます。
+Logic lives in `SwiftCDCore`. The executable targets only handle input and output.
 
-| ターゲット | 置くもの | 置かないもの |
+| Target | Put here | Keep out |
 |---|---|---|
-| `SwiftCDCore` | Git、マニフェスト、クラスタ、reconcileに関する処理すべて | HTTPやコマンドライン引数の扱い（HummingbirdやArgumentParserに依存させない） |
-| `swiftcd-server` | 起動オプション、ルーティング、`Public/` の静的ファイル | 同期や判定のロジック |
-| `swiftcd` | サブコマンドと表示の整形 | サーバーを介さないクラスタ操作 |
+| `SwiftCDCore` | Everything about Git, manifests, the cluster, and reconciliation | HTTP and command-line argument handling (no dependency on Hummingbird or ArgumentParser) |
+| `swiftcd-server` | Startup options, routing, and the static files in `Public/` | Sync and assessment logic |
+| `swiftcd` | Subcommands and output formatting | Cluster operations that bypass the server |
 
-サーバーとCLIは、`SwiftCDCore` の `AppStatus` などの型と `APICoding` を共有して、JSONの形をそろえています。
+The server and the CLI share `SwiftCDCore` types such as `AppStatus`, along with `APICoding`, so that both use the same JSON shape.
 
-## SwiftCDCore の中
+## Inside SwiftCDCore
 
-ディレクトリは型名の接尾辞ではなく、役割で分けています。たとえば `Controller/` には `AppStore` や `PrunePlanner` のように、名前に `Controller` が付かない型も入ります。
+Directories are split by role, not by type-name suffix. For example, `Controller/` also holds types without `Controller` in their names, such as `AppStore` and `PrunePlanner`.
 
-| ディレクトリ | 置くもの | 例 |
+| Directory | Put here | Examples |
 |---|---|---|
-| `Model/` | Application定義と、APIで返す状態を表す `public` な型。定義ファイルの読み込みと、APIのJSON形式を決める処理も含みます | `Application`、`AppStatus`、`ResourceRef`、`ApplicationLoader`、`APICoding` |
-| `Shell/` | 外部コマンドの実行 | `CommandRunner`、`ProcessRunner` |
-| `Git/` | Gitリポジトリの取得 | `GitClient`、`CLIGitClient` |
-| `Manifest/` | リポジトリ内のマニフェストを、クラスタへ渡せる形にする処理 | `ManifestRenderer` |
-| `Cluster/` | クラスタの読み書き | `ClusterClient`、`KubectlClient` |
-| `Health/` | ライブのオブジェクトからHealthを判定する処理 | `HealthAssessor` |
-| `Controller/` | 上の部品を組み合わせるreconcileの流れと、その中だけで使う型 | `AppController`、`AppStore`、`PrunePlanner`、`SyncState` |
+| `Model/` | `public` types for the Application definition and the status returned by the API, plus loading the definition files and defining the API's JSON format | `Application`, `AppStatus`, `ResourceRef`, `ApplicationLoader`, `APICoding` |
+| `Shell/` | Running external commands | `CommandRunner`, `ProcessRunner` |
+| `Git/` | Fetching Git repositories | `GitClient`, `CLIGitClient` |
+| `Manifest/` | Turning the manifests in a repository into something the cluster accepts | `ManifestRenderer` |
+| `Cluster/` | Reading from and writing to the cluster | `ClusterClient`, `KubectlClient` |
+| `Health/` | Assessing health from live objects | `HealthAssessor` |
+| `Controller/` | The reconcile flow that combines the parts above, and types used only within it | `AppController`, `AppStore`, `PrunePlanner`, `SyncState` |
 
-### 置き場所を決めるときの目安
+### Guidelines for choosing a location
 
-- 外部のコマンドを呼ぶ処理は、protocolと実装を同じファイルに置きます（`GitClient` と `CLIGitClient`、`ClusterClient` と `KubectlClient`）。テストはprotocolをFakeに差し替えます。
-- 入力から結果を計算するだけの処理は、状態を持たない `enum` の `static` 関数にします（`ManifestRenderer`、`HealthAssessor`、`PrunePlanner`）。
-- サーバーとCLIの両方が使う型は `Model/` に `public` で置きます。1つの機能の中だけで使う型は、その機能のディレクトリに `internal` で置きます（`SyncState` は `AppController` だけが使うので `Controller/`）。
-- `Controller/` は他のディレクトリに依存してよく、他のディレクトリは `Controller/` に依存しません。
+- Code that calls an external command keeps its protocol and implementation in the same file (`GitClient` and `CLIGitClient`, `ClusterClient` and `KubectlClient`). Tests replace the protocol with a fake.
+- Code that only computes a result from its input goes in `static` functions on a stateless `enum` (`ManifestRenderer`, `HealthAssessor`, `PrunePlanner`).
+- Types used by both the server and the CLI go in `Model/` as `public`. Types used within a single feature go in that feature's directory as `internal` (`SyncState` is used only by `AppController`, so it is in `Controller/`).
+- `Controller/` may depend on the other directories, and the other directories do not depend on `Controller/`.
 
-## テスト
+## Tests
 
-`Tests/SwiftCDCoreTests/` は、テスト対象ごとに `<対象>Tests.swift` を置きます。Fakeとテスト用のヘルパーは `Fakes.swift` にまとめています。kindクラスタを使った確認は `scripts/e2e.sh` で行います。
+`Tests/SwiftCDCoreTests/` has one `<Subject>Tests.swift` per subject under test. Fakes and test helpers are collected in `Fakes.swift`. `scripts/e2e.sh` runs the checks against a kind cluster.

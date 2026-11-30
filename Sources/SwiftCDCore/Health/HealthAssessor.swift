@@ -21,7 +21,7 @@ public enum HealthAssessor {
         case "Pod":
             return assessPod(json)
         default:
-            // Service, ConfigMapなどは存在していればHealthyとみなす。
+            // Services, ConfigMaps and the like are Healthy as long as they exist.
             return HealthResult(.healthy)
         }
     }

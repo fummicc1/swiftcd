@@ -1,6 +1,6 @@
 import Foundation
 
-/// ArgoCDの `Application` に相当する、同期対象の定義。
+/// The definition of what to sync, the counterpart of ArgoCD's `Application`.
 public struct Application: Codable, Sendable, Equatable {
     public struct Source: Codable, Sendable, Equatable {
         public var repoURL: String
@@ -31,7 +31,7 @@ public struct Application: Codable, Sendable, Equatable {
 
     public struct SyncPolicy: Codable, Sendable, Equatable {
         public var automated: Bool
-        /// Gitから消えたリソースを、Syncのたびにクラスタからも削除する。
+        /// Deletes resources removed from Git from the cluster on every sync.
         public var prune: Bool
 
         public init(automated: Bool = false, prune: Bool = false) {
@@ -73,7 +73,7 @@ public enum SyncStatus: String, Codable, Sendable {
     case unknown = "Unknown"
 }
 
-/// 値が大きいほど悪い状態。アプリ全体のヘルスは最も悪いリソースに合わせる。
+/// Larger values are worse. An app's health is that of its worst resource.
 public enum HealthStatus: String, Codable, Sendable, Comparable {
     case healthy = "Healthy"
     case progressing = "Progressing"
@@ -119,7 +119,7 @@ public struct ResourceStatus: Codable, Sendable, Equatable {
     public var sync: SyncStatus
     public var health: HealthStatus
     public var message: String?
-    /// Gitにはもう無いが、クラスタに残っている管理対象リソース。
+    /// A managed resource that is gone from Git but still exists in the cluster.
     public var requiresPruning: Bool
 
     public init(ref: ResourceRef, sync: SyncStatus, health: HealthStatus, message: String? = nil, requiresPruning: Bool = false) {

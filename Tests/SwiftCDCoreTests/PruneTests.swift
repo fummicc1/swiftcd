@@ -17,7 +17,7 @@ import Testing
         return AppController(app: app, git: git, cluster: cluster, workDirectory: try temporaryDirectory())
     }
 
-    @Test func pruneが無効ならGitから消えたリソースは残しOutOfSyncにする() async throws {
+    @Test func resourceRemovedFromGitIsKeptAndOutOfSyncWithoutPrune() async throws {
         let git = FakeGit(files: bothFiles)
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, prune: false, git: git, cluster: cluster)
@@ -36,7 +36,7 @@ import Testing
         #expect(orphan.sync == .outOfSync)
     }
 
-    @Test func 手動Syncでpruneを指定すると削除してSyncedになる() async throws {
+    @Test func manualSyncWithPruneDeletesItAndBecomesSynced() async throws {
         let git = FakeGit(files: bothFiles)
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, prune: false, git: git, cluster: cluster)
@@ -51,7 +51,7 @@ import Testing
         #expect(status.resources.map(\.ref) == [deployment])
     }
 
-    @Test func syncPolicyのpruneが有効なら自動Syncで削除する() async throws {
+    @Test func automatedSyncDeletesItWhenSyncPolicyPruneIsEnabled() async throws {
         let git = FakeGit(files: bothFiles)
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, prune: true, git: git, cluster: cluster)
@@ -64,7 +64,7 @@ import Testing
         #expect(status.sync == .synced)
     }
 
-    @Test func 全マニフェストを消してもpruneできる() async throws {
+    @Test func prunesEvenWhenEveryManifestIsRemoved() async throws {
         let git = FakeGit(files: bothFiles)
         let cluster = FakeCluster()
         let controller = try makeController(automated: false, prune: false, git: git, cluster: cluster)
@@ -78,7 +78,7 @@ import Testing
         #expect(status.resources.isEmpty)
     }
 
-    @Test func ownerReferencesを持つものと除外対象の種類はprune対象にしない() throws {
+    @Test func ownedObjectsAndExcludedKindsAreNotPruned() throws {
         func object(_ kind: String, _ name: String, owned: Bool = false) throws -> LiveObject {
             var metadata: [String: Any] = ["name": name]
             if owned {

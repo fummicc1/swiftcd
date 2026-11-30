@@ -1,6 +1,6 @@
 import Foundation
 
-/// サーバーとCLIで同じ日付形式を使うためのエンコーダ/デコーダ。
+/// The encoder and decoder that keep the date format identical between the server and the CLI.
 public enum APICoding {
     public static var encoder: JSONEncoder {
         let encoder = JSONEncoder()

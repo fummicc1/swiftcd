@@ -1,6 +1,6 @@
 import Foundation
 
-/// アプリ1つ分のreconcileループ。ArgoCDのapplication-controllerに相当する。
+/// The reconcile loop for one application, the counterpart of ArgoCD's application-controller.
 public actor AppController {
     public let app: Application
     private let git: GitClient
@@ -11,7 +11,7 @@ public actor AppController {
 
     public private(set) var status: AppStatus
     private var loopTask: Task<Void, Never>?
-    /// refreshとsyncが同時に走らないよう、操作を1本の列に並べる。
+    /// Operations are chained into a single queue so that refresh and sync never run concurrently.
     private var lastOperation: Task<Void, Never>?
 
     public init(
@@ -51,14 +51,14 @@ public actor AppController {
         loopTask = nil
     }
 
-    /// Gitとクラスタの状態を比べてステータスを更新する。automatedなら新しいリビジョンを自動Syncする。
+    /// Compares Git with the cluster and updates the status. When automated, syncs a new revision automatically.
     @discardableResult
     public func refresh() async -> AppStatus {
         await enqueue { await self.performRefresh(allowAutoSync: true) }
         return status
     }
 
-    /// 手動Sync。`prune` がfalseでも、Applicationの `syncPolicy.prune` が有効ならpruneする。
+    /// A manual sync. Prunes when `prune` is true or the Application's `syncPolicy.prune` is enabled.
     @discardableResult
     public func sync(prune: Bool = false) async -> AppStatus {
         await enqueue { await self.performSync(prune: prune || self.app.syncPolicy.prune) }
@@ -99,8 +99,8 @@ public actor AppController {
             let (revision, manifests) = try await fetchAndRender()
             try await compare(revision: revision, manifests: manifests)
 
-            // ArgoCDと同じく、自動Syncは「まだSyncしていないリビジョン」に対してだけ行う。
-            // 手動の変更（ドリフト）はOutOfSyncとして表示するだけで、戻さない（self-healは未対応）。
+            // As in ArgoCD, automated sync only applies a revision that has not been synced yet.
+            // Manual changes (drift) are only reported as OutOfSync and are not reverted (self-heal is not supported).
             if allowAutoSync, app.syncPolicy.automated, status.sync == .outOfSync,
                status.lastSyncedRevision != revision.sha {
                 try await apply(revision: revision, manifests: manifests, prune: app.syncPolicy.prune)
@@ -153,7 +153,7 @@ public actor AppController {
             let managed = try await cluster.managedObjects(appName: app.name, namespace: namespace)
             orphans = PrunePlanner.orphans(desired: manifests.resources, managed: managed)
         } else {
-            // namespaceが無いとサーバーサイドのdiffが失敗するので、全リソース未作成として扱う。
+            // A server-side diff fails without the namespace, so treat every resource as not yet created.
             diff = DiffResult(outOfSync: Set(manifests.resources), hasDiff: !manifests.resources.isEmpty)
             live = []
             orphans = []
@@ -176,7 +176,7 @@ public actor AppController {
         status.revisionMessage = revision.message
         status.resources = resources + pruneTargets
         status.sync = diff.hasDiff || status.resources.contains { $0.sync == .outOfSync } ? .outOfSync : .synced
-        // ヘルスはGitにあるリソースだけで判断する。消す予定のリソースの状態でアプリ全体を悪く見せない。
+        // Health only considers resources in Git, so resources awaiting pruning cannot make the whole app look unhealthy.
         status.health = HealthAssessor.aggregate(resources.map(\.health))
         status.error = nil
         status.lastReconciledAt = now()

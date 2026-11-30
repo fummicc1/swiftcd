@@ -17,7 +17,7 @@ import Testing
             app: app, git: git, cluster: cluster, workDirectory: try workDirectory ?? temporaryDirectory())
     }
 
-    @Test func 自動Syncが有効なら初回refreshで同期される() async throws {
+    @Test func automatedAppIsSyncedOnFirstRefresh() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, git: git, cluster: cluster)
@@ -32,7 +32,7 @@ import Testing
         #expect(status.error == nil)
     }
 
-    @Test func 新しいコミットは自動Syncされる() async throws {
+    @Test func newCommitIsSyncedAutomatically() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, git: git, cluster: cluster)
@@ -47,7 +47,7 @@ import Testing
         #expect(status.lastSyncedRevision == "bbbbbbb")
     }
 
-    @Test func 同じリビジョンへのドリフトは自動で戻さずOutOfSyncにする() async throws {
+    @Test func driftOnTheSyncedRevisionIsReportedButNotReverted() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let controller = try makeController(automated: true, git: git, cluster: cluster)
@@ -61,7 +61,7 @@ import Testing
         #expect(status.resources.first?.sync == .outOfSync)
     }
 
-    @Test func 再起動してもSync済みのリビジョンへのドリフトは自動で戻さない() async throws {
+    @Test func driftIsNotRevertedAfterRestart() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let workDirectory = try temporaryDirectory()
@@ -76,7 +76,7 @@ import Testing
         #expect(status.lastSyncedRevision == "aaaaaaa")
     }
 
-    @Test func 再起動中に入ったコミットは自動Syncされる() async throws {
+    @Test func commitMadeDuringRestartIsSyncedAutomatically() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let workDirectory = try temporaryDirectory()
@@ -90,7 +90,7 @@ import Testing
         #expect(status.lastSyncedRevision == "bbbbbbb")
     }
 
-    @Test func Application定義が変わっていたら保存したSync済みリビジョンは使わない() async throws {
+    @Test func savedSyncedRevisionIsIgnoredWhenTheDefinitionChanged() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let workDirectory = try temporaryDirectory()
@@ -105,7 +105,7 @@ import Testing
         #expect(status.sync == .synced)
     }
 
-    @Test func 手動Syncのアプリはsyncを呼ぶまで同期しない() async throws {
+    @Test func manualAppIsNotSyncedUntilSyncIsCalled() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let controller = try makeController(automated: false, git: git, cluster: cluster)
@@ -121,7 +121,7 @@ import Testing
         #expect(after.health == .healthy)
     }
 
-    @Test func パスが存在しなければエラーを記録する() async throws {
+    @Test func missingPathIsRecordedAsAnError() async throws {
         let git = FakeGit(files: ["other/deploy.yaml": deploymentYAML()])
         let controller = try makeController(automated: true, git: git, cluster: FakeCluster())
 
@@ -131,7 +131,7 @@ import Testing
         #expect(status.error?.contains("not found") == true)
     }
 
-    @Test func refreshとsyncを同時に呼んでも直列に処理される() async throws {
+    @Test func concurrentRefreshAndSyncRunSerially() async throws {
         let git = FakeGit(files: ["manifests/deploy.yaml": deploymentYAML()])
         let cluster = FakeCluster()
         let controller = try makeController(automated: false, git: git, cluster: cluster)
