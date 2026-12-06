@@ -39,6 +39,8 @@ final class FakeCluster: ClusterClient, @unchecked Sendable {
     /// Managed resources in the cluster. apply adds to them and only delete removes them.
     private var existing: [ResourceRef] = []
     private var drifted: Set<ResourceRef> = []
+    private var driftedWithoutResource = false
+    private var failure: Error?
     private(set) var applyCount = 0
     private(set) var deletedRefs: [ResourceRef] = []
 
@@ -48,6 +50,27 @@ final class FakeCluster: ClusterClient, @unchecked Sendable {
 
     func drift(_ ref: ResourceRef) {
         lock.withLock { _ = drifted.insert(ref) }
+    }
+
+    /// A diff whose file name matches no resource.
+    func driftWithoutResource() {
+        lock.withLock { driftedWithoutResource = true }
+    }
+
+    /// A deletion by hand, not by SwiftCD, so it is not recorded in `deleted`.
+    func remove(_ ref: ResourceRef) {
+        lock.withLock { existing.removeAll { $0 == ref } }
+    }
+
+    /// A resource created by hand with the management label.
+    func create(_ ref: ResourceRef) {
+        lock.withLock { existing.append(ref) }
+    }
+
+    /// When set, apply throws it without changing the cluster.
+    var applyError: Error? {
+        get { lock.withLock { failure } }
+        set { lock.withLock { failure = newValue } }
     }
 
     func namespaceExists(_ namespace: String) async throws -> Bool {
@@ -64,18 +87,22 @@ final class FakeCluster: ClusterClient, @unchecked Sendable {
             if appliedContent != content {
                 return DiffResult(outOfSync: Set(manifests.resources), hasDiff: true)
             }
-            return DiffResult(outOfSync: drifted, hasDiff: !drifted.isEmpty)
+            return DiffResult(outOfSync: drifted, hasDiff: !drifted.isEmpty || driftedWithoutResource)
         }
     }
 
     func apply(_ manifests: RenderedManifests, namespace: String) async throws -> String {
         let content = try Data(contentsOf: manifests.file)
+        if let error = applyError {
+            throw error
+        }
         lock.withLock {
             appliedContent = content
             for ref in manifests.resources where !existing.contains(ref) {
                 existing.append(ref)
             }
             drifted = []
+            driftedWithoutResource = false
             applyCount += 1
         }
         return "applied"
@@ -109,6 +136,17 @@ final class FakeCluster: ClusterClient, @unchecked Sendable {
             ]
             return LiveObject(ref: ref, json: try JSONSerialization.data(withJSONObject: object))
         }
+    }
+}
+
+final class LogRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [String] = []
+
+    var messages: [String] { lock.withLock { recorded } }
+
+    func record(_ message: String) {
+        lock.withLock { recorded.append(message) }
     }
 }
 
