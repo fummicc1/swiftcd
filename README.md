@@ -12,7 +12,7 @@ AppController (one actor per app, every 30 seconds by default)
   1. git clone / fetch, then check out targetRevision      … GitClient
   2. Read the YAML, add the label, bundle into a JSON List … ManifestRenderer
   3. Detect differences with kubectl diff --server-side    … ClusterClient
-  4. If automated and the revision is not synced yet, kubectl apply --server-side
+  4. If automated, and the revision is not synced yet or self-heal finds drift, kubectl apply --server-side
   5. Assess health from the live state                     … HealthAssessor
         │
         ▼
@@ -39,9 +39,23 @@ Nothing is deleted by default. SwiftCD deletes resources only in these two cases
 - A manual sync with prune (`swiftcd app sync <name> --prune`, the "Sync + Prune" button in the UI, or `POST /api/apps/:name/sync?prune=true`)
 - `syncPolicy.prune: true` in the Application definition (this also applies to automated syncs)
 
-### Automated sync
+### Automated sync and self-heal
 
-As in ArgoCD, automated sync only applies revisions that have not been synced yet. Manual changes such as `kubectl scale` are shown as OutOfSync but are not reverted (self-heal is not supported).
+As in ArgoCD, automated sync applies only revisions that have not been synced yet. A manual change such as `kubectl scale` on the synced revision is shown as OutOfSync and left alone.
+
+To revert such changes, enable self-heal:
+
+```yaml
+syncPolicy:
+  automated: true
+  selfHeal: true
+```
+
+On each refresh, an app with self-heal applies the synced revision again if the cluster has drifted from it: a field that Git sets was changed in the cluster, or a resource in Git was deleted from the cluster. The server prints `self-heal: <app> drifted from <revision>, applying it again` when it does.
+
+- `selfHeal` requires `automated: true`. The server refuses to start if an app sets `selfHeal` without it.
+- Self-heal uses server-side apply, which touches only the fields that the manifests in Git set, so other fields keep their values. If Git sets a field that another controller also manages, such as `spec.replicas` under an HPA, the two overwrite each other on every refresh. Leave such fields out of Git.
+- With `prune: true`, self-heal also deletes resources that carry the app's label but are not in Git. Without it, they are only marked as requiring pruning, and they do not trigger self-heal on their own.
 
 ## Requirements
 
@@ -80,7 +94,7 @@ Run `swift run swiftcd-server --help` to see the server options (`--interval`, `
 
 ```bash
 swift test          # Unit tests (fakes are used, so no cluster is needed)
-./scripts/e2e.sh    # E2E on kind (initial sync → automated sync → drift detection → manual sync → prune)
+./scripts/e2e.sh    # E2E on kind (initial sync → automated sync → drift detection → self-heal → manual sync → prune)
 ```
 
 ## API
@@ -94,7 +108,6 @@ swift test          # Unit tests (fakes are used, so no cluster is needed)
 
 ## Possible future work
 
-- Self-heal
 - Pruning cluster-scoped resources (such as ClusterRoles)
 - Git webhooks
 - Kustomize / Helm rendering
