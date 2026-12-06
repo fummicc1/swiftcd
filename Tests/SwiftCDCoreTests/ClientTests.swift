@@ -159,6 +159,31 @@ import Testing
         #expect(apps[0].source.repoURL == dir.deletingLastPathComponent().appendingPathComponent("repo").standardizedFileURL.path)
         #expect(apps[0].source.targetRevision == "HEAD")
         #expect(apps[0].syncPolicy.automated)
+        #expect(!apps[0].syncPolicy.selfHeal)
+    }
+
+    private func load(syncPolicy: String) throws -> [Application] {
+        let dir = try temporaryDirectory()
+        try """
+        name: heal
+        source: { repoURL: ../repo }
+        destination: { namespace: heal }
+        syncPolicy: \(syncPolicy)
+        """.write(to: dir.appendingPathComponent("heal.yaml"), atomically: true, encoding: .utf8)
+        return try ApplicationLoader.load(from: dir)
+    }
+
+    @Test func loadsSelfHeal() throws {
+        let apps = try load(syncPolicy: "{ automated: true, selfHeal: true }")
+
+        #expect(apps[0].syncPolicy.selfHeal)
+    }
+
+    @Test(arguments: ["{ selfHeal: true }", "{ automated: false, selfHeal: true }"])
+    func selfHealWithoutAutomatedIsRejected(syncPolicy: String) throws {
+        #expect(throws: SwiftCDError.invalidManifest("application 'heal': selfHeal requires automated: true")) {
+            try load(syncPolicy: syncPolicy)
+        }
     }
 
     @Test func keepsURLRepoURLAsIs() {

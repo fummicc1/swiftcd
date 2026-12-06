@@ -12,6 +12,9 @@ public enum ApplicationLoader {
         let apps = try files.map { file in
             var app = try YAMLDecoder().decode(Application.self, from: String(contentsOf: file, encoding: .utf8))
             app.source.repoURL = resolveRepoURL(app.source.repoURL, relativeTo: directory)
+            if app.syncPolicy.selfHeal && !app.syncPolicy.automated {
+                throw SwiftCDError.invalidManifest("application '\(app.name)': selfHeal requires automated: true")
+            }
             return app
         }
 
