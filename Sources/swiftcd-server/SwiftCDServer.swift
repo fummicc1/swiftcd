@@ -43,7 +43,8 @@ struct SwiftCDServer: AsyncParsableCommand {
             cluster: KubectlClient(runner: runner, context: context),
             workDirectory: URL(fileURLWithPath: NSString(string: workDir).expandingTildeInPath),
             interval: .seconds(interval),
-            log: { print($0) })
+            // print is block-buffered when stdout is a pipe or a file, which would delay log lines until exit.
+            log: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         await store.startAll()
 
         let router = Router()
