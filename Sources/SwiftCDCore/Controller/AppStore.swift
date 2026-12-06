@@ -10,7 +10,8 @@ public actor AppStore {
         git: GitClient,
         cluster: ClusterClient,
         workDirectory: URL,
-        interval: Duration
+        interval: Duration,
+        log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         for app in apps {
             controllers[app.name] = AppController(
@@ -18,7 +19,8 @@ public actor AppStore {
                 git: git,
                 cluster: cluster,
                 workDirectory: workDirectory.appendingPathComponent("apps").appendingPathComponent(app.name),
-                interval: interval)
+                interval: interval,
+                log: log)
             order.append(app.name)
         }
     }

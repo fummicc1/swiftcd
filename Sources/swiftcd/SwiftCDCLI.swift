@@ -44,7 +44,7 @@ struct AppCommand: AsyncParsableCommand {
             let apps = try APICoding.decoder.decode([AppStatus].self, from: await options.request("GET", "/api/apps"))
             let rows = apps.map { app in
                 [app.name, app.sync.rawValue, app.health.rawValue, String((app.revision ?? "-").prefix(7)),
-                 app.destination.namespace, (app.automated ? "auto" : "manual") + (app.prune ? "+prune" : "")]
+                 app.destination.namespace, (app.automated ? "auto" : "manual") + (app.selfHeal ? "+heal" : "") + (app.prune ? "+prune" : "")]
             }
             printTable(header: ["NAME", "SYNC", "HEALTH", "REVISION", "NAMESPACE", "POLICY"], rows: rows)
         }

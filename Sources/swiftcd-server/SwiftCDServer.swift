@@ -42,7 +42,8 @@ struct SwiftCDServer: AsyncParsableCommand {
             git: CLIGitClient(runner: runner),
             cluster: KubectlClient(runner: runner, context: context),
             workDirectory: URL(fileURLWithPath: NSString(string: workDir).expandingTildeInPath),
-            interval: .seconds(interval))
+            interval: .seconds(interval),
+            log: { print($0) })
         await store.startAll()
 
         let router = Router()
