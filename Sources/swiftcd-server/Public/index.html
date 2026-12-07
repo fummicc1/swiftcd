@@ -77,6 +77,7 @@ function render(apps) {
         <dt>Revision</dt><dd><code>${esc((a.revision ?? "-").slice(0, 7))}</code> ${esc(a.revisionMessage ?? "")}</dd>
         <dt>Namespace</dt><dd>${esc(a.destination.namespace)}</dd>
         <dt>Auto Sync</dt><dd>${a.automated ? "Enabled" : "Disabled"}</dd>
+        <dt>Self Heal</dt><dd>${a.selfHeal ? "Enabled" : "Disabled"}</dd>
         <dt>Prune</dt><dd>${a.prune ? "Always" : "Manual (Sync + Prune)"}</dd>
         <dt>Last Sync</dt><dd>${time(a.lastSyncedAt)} <code>${esc((a.lastSyncedRevision ?? "").slice(0, 7))}</code></dd>
         <dt>Reconciled</dt><dd>${time(a.lastReconciledAt)}</dd>

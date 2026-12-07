@@ -8,6 +8,7 @@ public actor AppController {
     private let workDirectory: URL
     private let interval: Duration
     private let now: @Sendable () -> Date
+    private let log: @Sendable (String) -> Void
 
     public private(set) var status: AppStatus
     private var loopTask: Task<Void, Never>?
@@ -20,7 +21,8 @@ public actor AppController {
         cluster: ClusterClient,
         workDirectory: URL,
         interval: Duration = .seconds(30),
-        now: @escaping @Sendable () -> Date = Date.init
+        now: @escaping @Sendable () -> Date = Date.init,
+        log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.app = app
         self.git = git
@@ -28,6 +30,7 @@ public actor AppController {
         self.workDirectory = workDirectory
         self.interval = interval
         self.now = now
+        self.log = log
         var status = AppStatus(app: app)
         if let state = SyncState.load(from: Self.stateFile(in: workDirectory)), state.app == app {
             status.lastSyncedRevision = state.lastSyncedRevision
@@ -97,12 +100,14 @@ public actor AppController {
         defer { status.phase = .idle }
         do {
             let (revision, manifests) = try await fetchAndRender()
-            try await compare(revision: revision, manifests: manifests)
+            let comparison = try await compare(revision: revision, manifests: manifests)
+            guard allowAutoSync, app.syncPolicy.automated, status.sync == .outOfSync else { return }
 
-            // As in ArgoCD, automated sync only applies a revision that has not been synced yet.
-            // Manual changes (drift) are only reported as OutOfSync and are not reverted (self-heal is not supported).
-            if allowAutoSync, app.syncPolicy.automated, status.sync == .outOfSync,
-               status.lastSyncedRevision != revision.sha {
+            // As in ArgoCD, drift on the synced revision is only reported unless self-heal is enabled.
+            if status.lastSyncedRevision != revision.sha {
+                try await apply(revision: revision, manifests: manifests, prune: app.syncPolicy.prune)
+            } else if app.syncPolicy.selfHeal, comparison.canBeFixed(prune: app.syncPolicy.prune) {
+                log("self-heal: \(app.name) drifted from \(revision.sha.prefix(7)), applying it again")
                 try await apply(revision: revision, manifests: manifests, prune: app.syncPolicy.prune)
             }
         } catch {
@@ -142,7 +147,18 @@ public actor AppController {
             .save(to: Self.stateFile(in: workDirectory))
     }
 
-    private func compare(revision: GitRevision, manifests: RenderedManifests) async throws {
+    private struct Comparison {
+        /// `kubectl diff` found a change, or a resource in Git is missing from the cluster. Applying fixes both.
+        var gitResourcesDiffer: Bool
+        var hasPruneTargets: Bool
+
+        func canBeFixed(prune: Bool) -> Bool {
+            gitResourcesDiffer || (prune && hasPruneTargets)
+        }
+    }
+
+    @discardableResult
+    private func compare(revision: GitRevision, manifests: RenderedManifests) async throws -> Comparison {
         let namespace = app.destination.namespace
         let diff: DiffResult
         let live: [LiveObject]
@@ -180,5 +196,9 @@ public actor AppController {
         status.health = HealthAssessor.aggregate(resources.map(\.health))
         status.error = nil
         status.lastReconciledAt = now()
+        // kubectl diff only covers the manifests in Git, so prune targets never count as a difference here.
+        return Comparison(
+            gitResourcesDiffer: diff.hasDiff || resources.contains { $0.sync == .outOfSync },
+            hasPruneTargets: !orphans.isEmpty)
     }
 }

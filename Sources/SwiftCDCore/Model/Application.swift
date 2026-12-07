@@ -33,16 +33,20 @@ public struct Application: Codable, Sendable, Equatable {
         public var automated: Bool
         /// Deletes resources removed from Git from the cluster on every sync.
         public var prune: Bool
+        /// Applies the synced revision again when the cluster drifts from it. Requires `automated`.
+        public var selfHeal: Bool
 
-        public init(automated: Bool = false, prune: Bool = false) {
+        public init(automated: Bool = false, prune: Bool = false, selfHeal: Bool = false) {
             self.automated = automated
             self.prune = prune
+            self.selfHeal = selfHeal
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             automated = try container.decodeIfPresent(Bool.self, forKey: .automated) ?? false
             prune = try container.decodeIfPresent(Bool.self, forKey: .prune) ?? false
+            selfHeal = try container.decodeIfPresent(Bool.self, forKey: .selfHeal) ?? false
         }
     }
 
@@ -143,6 +147,7 @@ public struct AppStatus: Codable, Sendable, Equatable {
     public var destination: Application.Destination
     public var automated: Bool
     public var prune: Bool
+    public var selfHeal: Bool
     public var phase: OperationPhase
     public var sync: SyncStatus
     public var health: HealthStatus
@@ -160,6 +165,7 @@ public struct AppStatus: Codable, Sendable, Equatable {
         destination = app.destination
         automated = app.syncPolicy.automated
         prune = app.syncPolicy.prune
+        selfHeal = app.syncPolicy.selfHeal
         phase = .idle
         sync = .unknown
         health = .unknown
